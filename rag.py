@@ -66,3 +66,48 @@ response = ollama.chat(
 
 print("\n=== ANSWER ===")
 print(response["message"]["content"])
+
+# Part 5b: Hybrid search (vector + BM25)
+from rank_bm25 import BM25Okapi
+
+tokenized_chunks = [c.lower().split() for c in chunks]
+bm25 = BM25Okapi(tokenized_chunks)
+
+def hybrid_search(question, k=6):
+    # Vector search ranking
+    emb = model.encode([question]).tolist()
+    vec = collection.query(query_embeddings=emb, n_results=20)
+    vec_ids = [int(i) for i in vec["ids"][0]]
+
+    # BM25 ranking
+    scores = bm25.get_scores(question.lower().split())
+    bm25_ids = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:20]
+
+    # Combine both rankings (Reciprocal Rank Fusion)
+    fused = {}
+    for rank, i in enumerate(vec_ids):
+        fused[i] = fused.get(i, 0) + 1 / (60 + rank)
+    for rank, i in enumerate(bm25_ids):
+        fused[i] = fused.get(i, 0) + 1 / (60 + rank)
+
+    best = sorted(fused, key=fused.get, reverse=True)[:k]
+    return [chunks[i] for i in best]
+
+# Part 6: Evaluation
+test_set = [
+    {"question": "What changed about datetime resolution?", "keyword": "datetime64[s]"},
+    {"question": "Which index classes were removed?", "keyword": "Int64Index"},
+    {"question": "What is the copy-on-write feature?", "keyword": "Copy-on-Write"},
+    {"question": "What are the new pyarrow dtype options?", "keyword": "pyarrow"},
+    {"question": "What changed in the default for numeric_only?", "keyword": "numeric_only"},
+]
+
+hits = 0
+for item in test_set:
+    docs = hybrid_search(item["question"], k=6)
+    found = any(item["keyword"] in doc for doc in docs)
+    print(found, "-", item["question"])
+    if found:
+        hits += 1
+
+print("Hit rate:", hits, "/", len(test_set))
