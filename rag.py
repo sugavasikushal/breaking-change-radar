@@ -31,6 +31,7 @@ collection.add(
     ids=[str(i) for i in range(len(chunks))],
     documents=chunks,
     embeddings=embeddings,
+    metadatas=[{"library": "pandas", "version": "2.0.0"} for _ in chunks],
 )
 print("Stored chunks in database:", collection.count())
 
@@ -111,3 +112,12 @@ for item in test_set:
         hits += 1
 
 print("Hit rate:", hits, "/", len(test_set))
+
+# Part 7: Metadata filter test
+emb = model.encode(["What changed in datetime resolution?"]).tolist()
+filtered = collection.query(
+    query_embeddings=emb,
+    n_results=3,
+    where={"$and": [{"library": "pandas"}, {"version": "2.0.0"}]},
+)
+print("\nFiltered results:", len(filtered["documents"][0]))
