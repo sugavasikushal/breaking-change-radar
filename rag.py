@@ -3,8 +3,9 @@ from sentence_transformers import SentenceTransformer
 import chromadb
 import ollama
 
-# Part 1: Load
-text = Path("data/pandas_2.0.md").read_text(encoding="utf-8")
+# Part 1: Load + Clean
+lines = Path("data/pandas_2.0.md").read_text(encoding="utf-8").splitlines()
+text = "\n".join(lines[126:2461])
 print("Total characters:", len(text))
 
 # Part 2: Chunk
@@ -34,7 +35,7 @@ collection.add(
 print("Stored chunks in database:", collection.count())
 
 # Part 4: Retrieve
-question = "What breaking changes are in pandas?"
+question = "What are the backwards incompatible API changes in pandas 2.0.0?"
 question_embedding = model.encode([question]).tolist()
 
 results = collection.query(
