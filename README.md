@@ -22,6 +22,7 @@ Evaluated on a small test set of 5 questions (hit rate = the correct chunk appea
 - Vector search misses exact names like `Int64Index`. Adding BM25 keyword search fixed this.
 - A small local model (llama3.2, 3B) sometimes writes wrong answers even when retrieval is correct.
 - Fixed-size chunking can split a section in half. Next step: split by headings.
+- Chunk size matters: heading-based chunks at 1200 chars scored 4/5, at 800 chars scored 5/5. Test set is small (5 questions), so a larger set is needed to confirm.
 
 ## Tech stack
 
