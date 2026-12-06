@@ -3,10 +3,19 @@ from sentence_transformers import SentenceTransformer
 import chromadb
 import ollama
 
-# Part 1: Load + Clean
-lines = Path("data/pandas_2.0.md").read_text(encoding="utf-8").splitlines()
-text = "\n".join(lines[126:2461])
-print("Total characters:", len(text))
+# Part 1: Load + Clean (two versions)
+def load_clean(path, start, end):
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    return "\n".join(lines[start - 1:end])
+
+docs = [
+    {"library": "pandas", "version": "2.0.0",
+     "text": load_clean("data/pandas_2.0.md", 127, 2461)},
+    {"library": "pandas", "version": "2.1.0",
+     "text": load_clean("data/pandas_2.1.md", 127, 1882)},
+]
+for d in docs:
+    print(d["version"], "characters:", len(d["text"]))
 
 # Part 2: Chunk
 def chunk_text(text, chunk_size=800, overlap=100):
@@ -18,7 +27,12 @@ def chunk_text(text, chunk_size=800, overlap=100):
         start = end - overlap
     return chunks
 
-chunks = chunk_text(text)
+chunks = []
+metadatas = []
+for d in docs:
+    for c in chunk_text(d["text"]):
+        chunks.append(c)
+        metadatas.append({"library": d["library"], "version": d["version"]})
 print("Total chunks:", len(chunks))
 
 # Part 3: Embed + Store
@@ -31,7 +45,7 @@ collection.add(
     ids=[str(i) for i in range(len(chunks))],
     documents=chunks,
     embeddings=embeddings,
-    metadatas=[{"library": "pandas", "version": "2.0.0"} for _ in chunks],
+    metadatas=metadatas,
 )
 print("Stored chunks in database:", collection.count())
 
@@ -68,23 +82,25 @@ response = ollama.chat(
 print("\n=== ANSWER ===")
 print(response["message"]["content"])
 
-# Part 5b: Hybrid search (vector + BM25)
 from rank_bm25 import BM25Okapi
 
 tokenized_chunks = [c.lower().split() for c in chunks]
 bm25 = BM25Okapi(tokenized_chunks)
 
-def hybrid_search(question, k=6):
-    # Vector search ranking
+def hybrid_search(question, k=6, version=None):
+    # Vector search (with optional version filter)
     emb = model.encode([question]).tolist()
-    vec = collection.query(query_embeddings=emb, n_results=20)
+    where = {"version": version} if version else None
+    vec = collection.query(query_embeddings=emb, n_results=20, where=where)
     vec_ids = [int(i) for i in vec["ids"][0]]
 
-    # BM25 ranking
+    # BM25 search (only chunks of that version)
+    allowed = [i for i, m in enumerate(metadatas)
+               if version is None or m["version"] == version]
     scores = bm25.get_scores(question.lower().split())
-    bm25_ids = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:20]
+    bm25_ids = sorted(allowed, key=lambda i: scores[i], reverse=True)[:20]
 
-    # Combine both rankings (Reciprocal Rank Fusion)
+    # Combine (Reciprocal Rank Fusion)
     fused = {}
     for rank, i in enumerate(vec_ids):
         fused[i] = fused.get(i, 0) + 1 / (60 + rank)
@@ -105,7 +121,7 @@ test_set = [
 
 hits = 0
 for item in test_set:
-    docs = hybrid_search(item["question"], k=6)
+    docs = hybrid_search(item["question"], k=6, version="2.0.0")
     found = any(item["keyword"] in doc for doc in docs)
     print(found, "-", item["question"])
     if found:
@@ -121,3 +137,10 @@ filtered = collection.query(
     where={"$and": [{"library": "pandas"}, {"version": "2.0.0"}]},
 )
 print("\nFiltered results:", len(filtered["documents"][0]))
+# Part 8: Version-aware test
+q = "What are the backwards incompatible API changes?"
+for v in ["2.0.0", "2.1.0"]:
+    docs_v = hybrid_search(q, k=3, version=v)
+    print(f"\n=== Version {v} ===")
+    for d in docs_v:
+        print("-", d[:150].replace("\n", " "))
