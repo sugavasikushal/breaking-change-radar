@@ -12,8 +12,10 @@ Evaluated on a small test set of 5 questions (hit rate = the correct chunk appea
 
 | Retrieval method | Hit rate |
 |---|---|
-| Vector search only | 2/5 (40%) |
+| Vector search only (fixed 800 chunks) | 2/5 (40%) |
 | Hybrid (vector + BM25) | 4/5 (80%) |
+| Hybrid + heading chunks (1200) | 4/5 (80%) |
+| Hybrid + heading chunks (800) | 5/5 (100%) |
 
 ## What I learned
 
