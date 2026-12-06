@@ -1,5 +1,5 @@
 # Breaking Change Radar
-
+![Demo](screenshots/demo.png)
 A RAG (Retrieval-Augmented Generation) tool that answers "what will break when I upgrade this library?" using official release notes.
 
 ## Problem
