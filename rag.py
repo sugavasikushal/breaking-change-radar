@@ -1,5 +1,5 @@
 from pathlib import Path
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import SentenceTransformer, CrossEncoder
 from rank_bm25 import BM25Okapi
 import chromadb
 import ollama
@@ -18,7 +18,6 @@ docs = [
 for d in docs:
     print(d["version"], "characters:", len(d["text"]))
 
-# Part 2: Chunk
 # Part 2: Chunk by headings
 HEADINGS = {
     "Enhancements",
@@ -35,7 +34,7 @@ HEADINGS = {
 }
 
 def split_by_headings(text, max_size=800):
-    sections = []          # list of (heading, text)
+    sections = []
     current_heading = "Intro"
     current_lines = []
     for line in text.splitlines():
@@ -79,7 +78,6 @@ collection.add(
     metadatas=metadatas,
 )
 print("Stored chunks in database:", collection.count())
-
 # Part 4: Hybrid search (vector + BM25, version-aware)
 tokenized_chunks = [c.lower().split() for c in chunks]
 bm25 = BM25Okapi(tokenized_chunks)
@@ -103,9 +101,7 @@ def hybrid_search(question, k=6, version=None):
 
     best = sorted(fused, key=fused.get, reverse=True)[:k]
     return [chunks[i] for i in best]
-
-from sentence_transformers import CrossEncoder
-
+# Part 5: Reranker
 reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
 
 def search_with_rerank(question, k=6, version=None, candidates=20):
@@ -114,9 +110,9 @@ def search_with_rerank(question, k=6, version=None, candidates=20):
     ranked = sorted(zip(scores, cands), key=lambda x: x[0], reverse=True)
     return [c for _, c in ranked[:k]]
 
-# Part 5: Answer with Ollama
+# Part 6: Answer with Ollama
 def answer(question, version):
-    context = "\n\n---\n\n".join(hybrid_search(question, k=6, version=version))
+    context = "\n\n---\n\n".join(search_with_rerank(question, k=6, version=version))
     prompt = f"""Answer the question using ONLY the context below.
 If the answer is not in the context, say "I don't know".
 
@@ -129,38 +125,59 @@ Question: {question}"""
         messages=[{"role": "user", "content": prompt}],
     )
     return response["message"]["content"]
+# Part 7: Demo + Evaluation (runs only when you run rag.py directly)
+if __name__ == "__main__":
+    question = "What are the backwards incompatible API changes in pandas 2.0.0?"
+    print("\nQuestion:", question)
+    print("\n=== ANSWER ===")
+    print(answer(question, version="2.0.0"))
 
-question = "What are the backwards incompatible API changes in pandas 2.0.0?"
-print("\nQuestion:", question)
-print("\n=== ANSWER ===")
-print(answer(question, version="2.0.0"))
+    test_set = [
+        {"question": "What changed about datetime resolution?", "keyword": "datetime64[s]"},
+        {"question": "Which index classes were removed?", "keyword": "Int64Index"},
+        {"question": "What is the copy-on-write feature?", "keyword": "Copy-on-Write"},
+        {"question": "What are the new pyarrow dtype options?", "keyword": "pyarrow"},
+        {"question": "What changed in the default for numeric_only?", "keyword": "numeric_only"},
+        {"question": "Which pip extras can be installed?", "keyword": "performance"},
+        {"question": "What happens when creating an Index with float16?", "keyword": "float16"},
+        {"question": "Which read functions got the dtype_backend argument?", "keyword": "dtype_backend"},
+        {"question": "What dtype do sparse from_coo index levels have now?", "keyword": "from_coo"},
+        {"question": "How do numeric datetime attributes of DatetimeIndex behave now?", "keyword": "DatetimeIndex"},
+    ]
 
-# Part 6: Evaluation
-test_set = [
-    {"question": "What changed about datetime resolution?", "keyword": "datetime64[s]"},
-    {"question": "Which index classes were removed?", "keyword": "Int64Index"},
-    {"question": "What is the copy-on-write feature?", "keyword": "Copy-on-Write"},
-    {"question": "What are the new pyarrow dtype options?", "keyword": "pyarrow"},
-    {"question": "What changed in the default for numeric_only?", "keyword": "numeric_only"},
-    {"question": "Which pip extras can be installed?", "keyword": "performance"},
-    {"question": "What happens when creating an Index with float16?", "keyword": "float16"},
-    {"question": "Which read functions got the dtype_backend argument?", "keyword": "dtype_backend"},
-    {"question": "What dtype do sparse from_coo index levels have now?", "keyword": "from_coo"},
-    {"question": "How do numeric datetime attributes of DatetimeIndex behave now?", "keyword": "DatetimeIndex"},
-]
+    hits = 0
+    for item in test_set:
+        found_docs = search_with_rerank(item["question"], k=6, version="2.0.0")
+        found = any(item["keyword"] in doc for doc in found_docs)
+        print(found, "-", item["question"])
+        if found:
+            hits += 1
+    print("Hit rate:", hits, "/", len(test_set))
+    # Part 7: Demo + Evaluation (runs only when you run rag.py directly)
+if __name__ == "__main__":
+    question = "What are the backwards incompatible API changes in pandas 2.0.0?"
+    print("\nQuestion:", question)
+    print("\n=== ANSWER ===")
+    print(answer(question, version="2.0.0"))
 
-hits = 0
-for item in test_set:
-    found_docs = search_with_rerank(item["question"], k=6, version="2.0.0")
-    found = any(item["keyword"] in doc for doc in found_docs)
-    print(found, "-", item["question"])
-    if found:
-        hits += 1
-print("Hit rate:", hits, "/", len(test_set))
+    test_set = [
+        {"question": "What changed about datetime resolution?", "keyword": "datetime64[s]"},
+        {"question": "Which index classes were removed?", "keyword": "Int64Index"},
+        {"question": "What is the copy-on-write feature?", "keyword": "Copy-on-Write"},
+        {"question": "What are the new pyarrow dtype options?", "keyword": "pyarrow"},
+        {"question": "What changed in the default for numeric_only?", "keyword": "numeric_only"},
+        {"question": "Which pip extras can be installed?", "keyword": "performance"},
+        {"question": "What happens when creating an Index with float16?", "keyword": "float16"},
+        {"question": "Which read functions got the dtype_backend argument?", "keyword": "dtype_backend"},
+        {"question": "What dtype do sparse from_coo index levels have now?", "keyword": "from_coo"},
+        {"question": "How do numeric datetime attributes of DatetimeIndex behave now?", "keyword": "DatetimeIndex"},
+    ]
 
-# Part 7: Version-aware test
-q = "What are the backwards incompatible API changes?"
-for v in ["2.0.0", "2.1.0"]:
-    print(f"\n=== Version {v} ===")
-    for d in hybrid_search(q, k=3, version=v):
-        print("-", d[:150].replace("\n", " "))
+    hits = 0
+    for item in test_set:
+        found_docs = search_with_rerank(item["question"], k=6, version="2.0.0")
+        found = any(item["keyword"] in doc for doc in found_docs)
+        print(found, "-", item["question"])
+        if found:
+            hits += 1
+    print("Hit rate:", hits, "/", len(test_set))
