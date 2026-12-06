@@ -1,5 +1,6 @@
 from pathlib import Path
 from sentence_transformers import SentenceTransformer
+from rank_bm25 import BM25Okapi
 import chromadb
 import ollama
 
@@ -49,58 +50,21 @@ collection.add(
 )
 print("Stored chunks in database:", collection.count())
 
-# Part 4: Retrieve
-question = "What are the backwards incompatible API changes in pandas 2.0.0?"
-question_embedding = model.encode([question]).tolist()
-
-results = collection.query(
-    query_embeddings=question_embedding,
-    n_results=3,
-)
-
-print("\nQuestion:", question)
-for i, doc in enumerate(results["documents"][0]):
-    print(f"\n--- Result {i+1} ---")
-    print(doc[:300])
-
-# Part 5: Answer with Ollama (free, local)
-context = "\n\n---\n\n".join(results["documents"][0])
-
-prompt = f"""Answer the question using ONLY the context below.
-If the answer is not in the context, say "I don't know".
-
-Context:
-{context}
-
-Question: {question}"""
-
-response = ollama.chat(
-    model="llama3.2",
-    messages=[{"role": "user", "content": prompt}],
-)
-
-print("\n=== ANSWER ===")
-print(response["message"]["content"])
-
-from rank_bm25 import BM25Okapi
-
+# Part 4: Hybrid search (vector + BM25, version-aware)
 tokenized_chunks = [c.lower().split() for c in chunks]
 bm25 = BM25Okapi(tokenized_chunks)
 
 def hybrid_search(question, k=6, version=None):
-    # Vector search (with optional version filter)
     emb = model.encode([question]).tolist()
     where = {"version": version} if version else None
     vec = collection.query(query_embeddings=emb, n_results=20, where=where)
     vec_ids = [int(i) for i in vec["ids"][0]]
 
-    # BM25 search (only chunks of that version)
     allowed = [i for i, m in enumerate(metadatas)
                if version is None or m["version"] == version]
     scores = bm25.get_scores(question.lower().split())
     bm25_ids = sorted(allowed, key=lambda i: scores[i], reverse=True)[:20]
 
-    # Combine (Reciprocal Rank Fusion)
     fused = {}
     for rank, i in enumerate(vec_ids):
         fused[i] = fused.get(i, 0) + 1 / (60 + rank)
@@ -109,6 +73,27 @@ def hybrid_search(question, k=6, version=None):
 
     best = sorted(fused, key=fused.get, reverse=True)[:k]
     return [chunks[i] for i in best]
+
+# Part 5: Answer with Ollama
+def answer(question, version):
+    context = "\n\n---\n\n".join(hybrid_search(question, k=6, version=version))
+    prompt = f"""Answer the question using ONLY the context below.
+If the answer is not in the context, say "I don't know".
+
+Context:
+{context}
+
+Question: {question}"""
+    response = ollama.chat(
+        model="llama3.2",
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return response["message"]["content"]
+
+question = "What are the backwards incompatible API changes in pandas 2.0.0?"
+print("\nQuestion:", question)
+print("\n=== ANSWER ===")
+print(answer(question, version="2.0.0"))
 
 # Part 6: Evaluation
 test_set = [
@@ -121,26 +106,16 @@ test_set = [
 
 hits = 0
 for item in test_set:
-    docs = hybrid_search(item["question"], k=6, version="2.0.0")
-    found = any(item["keyword"] in doc for doc in docs)
+    found_docs = hybrid_search(item["question"], k=6, version="2.0.0")
+    found = any(item["keyword"] in doc for doc in found_docs)
     print(found, "-", item["question"])
     if found:
         hits += 1
-
 print("Hit rate:", hits, "/", len(test_set))
 
-# Part 7: Metadata filter test
-emb = model.encode(["What changed in datetime resolution?"]).tolist()
-filtered = collection.query(
-    query_embeddings=emb,
-    n_results=3,
-    where={"$and": [{"library": "pandas"}, {"version": "2.0.0"}]},
-)
-print("\nFiltered results:", len(filtered["documents"][0]))
-# Part 8: Version-aware test
+# Part 7: Version-aware test
 q = "What are the backwards incompatible API changes?"
 for v in ["2.0.0", "2.1.0"]:
-    docs_v = hybrid_search(q, k=3, version=v)
     print(f"\n=== Version {v} ===")
-    for d in docs_v:
+    for d in hybrid_search(q, k=3, version=v):
         print("-", d[:150].replace("\n", " "))
