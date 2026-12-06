@@ -104,6 +104,16 @@ def hybrid_search(question, k=6, version=None):
     best = sorted(fused, key=fused.get, reverse=True)[:k]
     return [chunks[i] for i in best]
 
+from sentence_transformers import CrossEncoder
+
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+
+def search_with_rerank(question, k=6, version=None, candidates=20):
+    cands = hybrid_search(question, k=candidates, version=version)
+    scores = reranker.predict([(question, c) for c in cands])
+    ranked = sorted(zip(scores, cands), key=lambda x: x[0], reverse=True)
+    return [c for _, c in ranked[:k]]
+
 # Part 5: Answer with Ollama
 def answer(question, version):
     context = "\n\n---\n\n".join(hybrid_search(question, k=6, version=version))
@@ -132,11 +142,16 @@ test_set = [
     {"question": "What is the copy-on-write feature?", "keyword": "Copy-on-Write"},
     {"question": "What are the new pyarrow dtype options?", "keyword": "pyarrow"},
     {"question": "What changed in the default for numeric_only?", "keyword": "numeric_only"},
+    {"question": "Which pip extras can be installed?", "keyword": "performance"},
+    {"question": "What happens when creating an Index with float16?", "keyword": "float16"},
+    {"question": "Which read functions got the dtype_backend argument?", "keyword": "dtype_backend"},
+    {"question": "What dtype do sparse from_coo index levels have now?", "keyword": "from_coo"},
+    {"question": "How do numeric datetime attributes of DatetimeIndex behave now?", "keyword": "DatetimeIndex"},
 ]
 
 hits = 0
 for item in test_set:
-    found_docs = hybrid_search(item["question"], k=6, version="2.0.0")
+    found_docs = search_with_rerank(item["question"], k=6, version="2.0.0")
     found = any(item["keyword"] in doc for doc in found_docs)
     print(found, "-", item["question"])
     if found:
