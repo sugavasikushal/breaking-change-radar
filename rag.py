@@ -19,19 +19,49 @@ for d in docs:
     print(d["version"], "characters:", len(d["text"]))
 
 # Part 2: Chunk
-def chunk_text(text, chunk_size=800, overlap=100):
+# Part 2: Chunk by headings
+HEADINGS = {
+    "Enhancements",
+    "Notable bug fixes",
+    "Backwards incompatible API changes",
+    "Increased minimum versions for dependencies",
+    "Other API changes",
+    "Deprecations",
+    "Removal of prior version deprecations/changes",
+    "Performance improvements",
+    "Bug fixes",
+    "Other",
+    "Contributors",
+}
+
+def split_by_headings(text, max_size=1200):
+    sections = []          # list of (heading, text)
+    current_heading = "Intro"
+    current_lines = []
+    for line in text.splitlines():
+        if line.strip() in HEADINGS:
+            if current_lines:
+                sections.append((current_heading, "\n".join(current_lines)))
+            current_heading = line.strip()
+            current_lines = []
+        else:
+            current_lines.append(line)
+    if current_lines:
+        sections.append((current_heading, "\n".join(current_lines)))
+
     chunks = []
-    start = 0
-    while start < len(text):
-        end = start + chunk_size
-        chunks.append(text[start:end])
-        start = end - overlap
+    for heading, body in sections:
+        start = 0
+        while start < len(body):
+            piece = body[start:start + max_size]
+            chunks.append(f"[{heading}]\n{piece}")
+            start += max_size - 100
     return chunks
 
 chunks = []
 metadatas = []
 for d in docs:
-    for c in chunk_text(d["text"]):
+    for c in split_by_headings(d["text"]):
         chunks.append(c)
         metadatas.append({"library": d["library"], "version": d["version"]})
 print("Total chunks:", len(chunks))
