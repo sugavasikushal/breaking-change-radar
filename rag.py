@@ -34,7 +34,7 @@ HEADINGS = {
     "Contributors",
 }
 
-def split_by_headings(text, max_size=1200):
+def split_by_headings(text, max_size=800):
     sections = []          # list of (heading, text)
     current_heading = "Intro"
     current_lines = []
