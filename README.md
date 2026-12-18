@@ -1,5 +1,7 @@
 # Breaking Change Radar
+
 ![Demo](screenshots/demo.png)
+
 A RAG (Retrieval-Augmented Generation) tool that answers "what will break when I upgrade this library?" using official release notes.
 
 ## Problem
@@ -8,7 +10,7 @@ Dependabot tells you a new version exists. It does not tell you what will actual
 
 ## Results
 
-Evaluated on a small test set of 5 questions (hit rate = the correct chunk appears in the top 6 results).
+Evaluated on small test sets (5 questions for the first three rows, 10 questions for the last two). Hit rate = the correct chunk appears in the top 6 results.
 
 | Retrieval method | Hit rate |
 |---|---|
@@ -18,31 +20,44 @@ Evaluated on a small test set of 5 questions (hit rate = the correct chunk appea
 | Hybrid + heading chunks (800), 10 questions | 9/10 (90%) |
 | Hybrid + heading chunks + reranker, 10 questions | 10/10 (100%) |
 
+## Features
+
+- Version-aware retrieval (pandas 2.0.0 and 2.1.0) using metadata filters
+- Hybrid search (vector + BM25) with a cross-encoder reranker
+- Heading-based chunking
+- Upgrade check: shows what could break when moving from one version to another
+- Streamlit web UI that shows answers with source chunks
+
 ## What I learned
 
 - Raw web pages contain junk (menus, sidebars). Cleaning the data improved retrieval.
 - Query wording matters: "backwards incompatible API changes" retrieved better than "breaking changes".
 - Vector search misses exact names like `Int64Index`. Adding BM25 keyword search fixed this.
 - A small local model (llama3.2, 3B) sometimes writes wrong answers even when retrieval is correct.
-- Fixed-size chunking can split a section in half. Next step: split by headings.
-- Chunk size matters: heading-based chunks at 1200 chars scored 4/5, at 800 chars scored 5/5. Test set is small (5 questions), so a larger set is needed to confirm.
+- Fixed-size chunking can split a section in half. Splitting by headings fixed this.
+- Chunk size matters: heading-based chunks at 1200 chars scored 4/5, at 800 chars scored 5/5.
+- A cross-encoder reranker fixed the one remaining miss (float16 question).
+- Test set is small (10 questions) and partly used for tuning, so 100% may be optimistic. Next step: 30+ fresh questions.
 
 ## Tech stack
 
-Python, sentence-transformers (all-MiniLM-L6-v2), ChromaDB, rank-bm25, Ollama (llama3.2)
+Python, sentence-transformers (all-MiniLM-L6-v2), ChromaDB, rank-bm25, Ollama (llama3.2), Streamlit
 
 ## How to run
 
 1. `python3 -m venv venv && source venv/bin/activate`
-2. `pip install sentence-transformers chromadb rank-bm25 ollama`
+2. `pip install sentence-transformers chromadb rank-bm25 ollama streamlit`
 3. Install Ollama and run `ollama pull llama3.2`
-4. Put pandas 2.0.0 release notes in `data/pandas_2.0.md`
-5. `python3 rag.py`
+4. Put pandas 2.0.0 and 2.1.0 release notes in `data/pandas_2.0.md` and `data/pandas_2.1.md`
+5. `python3 rag.py` (runs demo + evaluation)
+6. `streamlit run app.py` (web UI)
 
 ## Roadmap
 
-- [ ] Split chunks by headings
-- [ ] Bigger test set (30+ questions)
-- [ ] Support more libraries with version metadata
-- [ ] Reranker
-- [ ] FastAPI + simple UI
+- [x] Split chunks by headings
+- [x] Reranker
+- [x] Simple UI (Streamlit)
+- [x] Version metadata + upgrade check
+- [ ] Bigger test set (30+ fresh questions)
+- [ ] Support more libraries (numpy, pydantic)
+- [ ] Auto-fetch changelogs from GitHub releases
