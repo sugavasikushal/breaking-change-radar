@@ -46,7 +46,7 @@ Python, sentence-transformers (all-MiniLM-L6-v2), ChromaDB, rank-bm25, Ollama (l
 ## How to run
 
 1. `python3 -m venv venv && source venv/bin/activate`
-2. `pip install sentence-transformers chromadb rank-bm25 ollama streamlit`
+2. `pip install -r requirements.txt`
 3. Install Ollama and run `ollama pull llama3.2`
 4. Put pandas 2.0.0 and 2.1.0 release notes in `data/pandas_2.0.md` and `data/pandas_2.1.md`
 5. `python3 rag.py` (runs demo + evaluation)
