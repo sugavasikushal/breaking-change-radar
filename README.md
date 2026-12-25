@@ -40,6 +40,7 @@ Evaluated on small test sets (5 questions for the first three rows, 10 questions
 - Test set is small (10 questions) and partly used for tuning, so 100% may be optimistic. Next step: 30+ fresh questions.
 - Debugging a "I don't know" answer: retrieval had the right chunk at rank 1, but the 3B model got confused by 5 noisy chunks. Query rewriting + passing only the top 2 chunks to the LLM fixed it. (Evaluation uses top 6 for hit rate; the UI uses top 2 for generation.)
 - Known limitation: questions worded very differently from the release notes can still miss. Next step: a larger, more varied test set.
+- After adding query rewriting, 5 freshly worded questions (e.g. "What happened to Int64Index") were all answered correctly in a manual check. This is a small manual test, not a full evaluation.
 
 ## Limitations
 
