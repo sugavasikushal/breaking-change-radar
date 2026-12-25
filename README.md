@@ -38,6 +38,15 @@ Evaluated on small test sets (5 questions for the first three rows, 10 questions
 - Chunk size matters: heading-based chunks at 1200 chars scored 4/5, at 800 chars scored 5/5.
 - A cross-encoder reranker fixed the one remaining miss (float16 question).
 - Test set is small (10 questions) and partly used for tuning, so 100% may be optimistic. Next step: 30+ fresh questions.
+- Debugging a "I don't know" answer: retrieval had the right chunk at rank 1, but the 3B model got confused by 5 noisy chunks. Query rewriting + passing only the top 2 chunks to the LLM fixed it. (Evaluation uses top 6 for hit rate; the UI uses top 2 for generation.)
+- Known limitation: questions worded very differently from the release notes can still miss. Next step: a larger, more varied test set.
+
+## Limitations
+
+- Test set is small (10 questions) and partly used for tuning, so 100% may be optimistic.
+- Questions worded very differently from the release notes can still miss. Next step: a larger, more varied test set and more query rewriting.
+- Hit rate measures retrieval only, not answer quality. The 3B local model sometimes writes wrong or confused answers.
+- Only pandas 2.0.0 and 2.1.0 are supported, and the release notes are added manually.
 
 ## Tech stack
 
