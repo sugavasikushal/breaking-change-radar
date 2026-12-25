@@ -104,8 +104,25 @@ def hybrid_search(question, k=6, version=None):
 # Part 5: Reranker
 reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
 
-def search_with_rerank(question, k=6, version=None, candidates=20):
+def rewrite_query(question):
+    prompt = f"""Rewrite this developer question as a short search query.
+Use technical keywords likely found in pandas release notes
+(function names, dtype names, error names). Output only the query.
+
+Question: {question}"""
+    r = ollama.chat(
+        model="llama3.2",
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return r["message"]["content"].strip()
+
+def search_with_rerank(question, k=6, version=None, candidates=20, rewrite=True):
     cands = hybrid_search(question, k=candidates, version=version)
+    if rewrite:
+        rewritten = rewrite_query(question)
+        for c in hybrid_search(rewritten, k=candidates, version=version):
+            if c not in cands:
+                cands.append(c)
     scores = reranker.predict([(question, c) for c in cands])
     ranked = sorted(zip(scores, cands), key=lambda x: x[0], reverse=True)
     return [c for _, c in ranked[:k]]
@@ -113,8 +130,9 @@ def search_with_rerank(question, k=6, version=None, candidates=20):
 # Part 6: Answer with Ollama
 def answer(question, version):
     context = "\n\n---\n\n".join(search_with_rerank(question, k=6, version=version))
-    prompt = f"""Answer the question using ONLY the context below.
-If the answer is not in the context, say "I don't know".
+    prompt = f"""Answer the question using the context below.
+Be direct and short. If the context describes the behavior (even briefly, like "raises an error"), state it.
+Say "I don't know" only if the context has nothing related to the question.
 
 Context:
 {context}

@@ -10,10 +10,11 @@ question = st.text_input("Your question", "What are the backwards incompatible A
 
 if st.button("Ask"):
     with st.spinner("Searching and thinking..."):
-        sources = rag.search_with_rerank(question, k=6, version=version)
+        sources = rag.search_with_rerank(question, k=2, version=version)
         context = "\n\n---\n\n".join(sources)
-        prompt = f"""Answer the question using ONLY the context below.
-If the answer is not in the context, say "I don't know".
+        prompt = f"""Answer the question using the context below.
+Be direct and short. If the context describes the behavior (even briefly, like "raises an error"), state it.
+Say "I don't know" only if the context has nothing related to the question.
 
 Context:
 {context}
